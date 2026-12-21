@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"   # the app: this folder (may be on an external drive)
 STATE="${MOLD_STATE:-/var/lib/mold}"    # secrets, Node and pm2 state: always on the system disk
 DOMAIN=mold.rscal.dev
-HTTPS_PORT="${MOLD_HTTPS_PORT:-40171}"   # port 443 may belong to another site on this server
+HTTPS_PORT="${MOLD_HTTPS_PORT:-443}"   # other sites on this server can share 443 (nginx picks by name)
 EMAIL=""
 
 while [ "$#" -gt 0 ]; do
@@ -176,8 +176,8 @@ systemctl enable mold.service
 
 echo
 echo "Done."
-echo "  Check:     curl -s https://$DOMAIN:$HTTPS_PORT/healthz"
-echo "  Phone URL: wss://$DOMAIN:$HTTPS_PORT/ws/phone"
+echo "  Check:     curl -s https://$DOMAIN/healthz"
+echo "  Phone URL: wss://$DOMAIN/ws/phone"
 echo "  Status:    $STATE/bin/pm2 status"
 echo "  Firewall:  open ports 80, $HTTPS_PORT (and SSH) if a firewall is active"
 if [ "$APP_MOUNT" != "/" ]; then
