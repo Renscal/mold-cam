@@ -89,7 +89,7 @@ echo "==> Service user, password and token"
 id mold >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin mold
 ENV_FILE="$STATE/config/mold.env"
 if [ ! -f "$ENV_FILE" ]; then
-  read -rsp "Choose the site password (12+ characters): " PW; echo
+  read -rsp "Choose the site password (5+ characters): " PW; echo
   HASH="$(printf '%s' "$PW" | node "$ROOT/scripts/set-password.js")"
   unset PW
   DEVICE_TOKEN="$(openssl rand -hex 32)"
