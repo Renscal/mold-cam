@@ -14,8 +14,9 @@
 #   /var/www/html/.well-known/                   challenge files for certificate issuing
 #   /etc/systemd/system/mold.service             starts the app at boot
 #
-#   sudo ./deploy/install.sh you@example.com                      # installs to /opt/mold
-#   sudo ./deploy/install.sh you@example.com /mnt/usb/mold        # installs to an external drive
+#   sudo ./deploy/install.sh                                # installs to /opt/mold
+#   sudo ./deploy/install.sh --folder /mnt/usb/mold         # installs to an external drive
+#   sudo ./deploy/install.sh --email you@example.com        # only needed if certbot has no account yet
 #
 # The install folder must be on a Linux filesystem (ext4, xfs or btrfs) mounted without
 # noexec. FAT, exFAT and NTFS can't hold the symlinks and permissions Node needs.
@@ -26,12 +27,18 @@
 set -euo pipefail
 
 DOMAIN=mold.rscal.dev
-EMAIL="${1:-}"
-ROOT="${2:-${MOLD_ROOT:-/opt/mold}}"
+EMAIL=""
+ROOT="${MOLD_ROOT:-/opt/mold}"
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
-[ "$(id -u)" -eq 0 ] || { echo "Run as root: sudo $0 <email> [install folder]"; exit 1; }
-[ -n "$EMAIL" ] || { echo "Usage: sudo $0 <email for Let's Encrypt notices> [install folder]"; exit 1; }
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --folder) ROOT="${2:?--folder needs a path}"; shift 2 ;;
+    --email)  EMAIL="${2:?--email needs an address}"; shift 2 ;;
+    *) echo "Unknown option: $1"; echo "Usage: sudo $0 [--folder DIR] [--email ADDRESS]"; exit 1 ;;
+  esac
+done
+[ "$(id -u)" -eq 0 ] || { echo "Run as root: sudo $0 [--folder DIR] [--email ADDRESS]"; exit 1; }
 case "$ROOT" in /*) ;; *) echo "The install folder must be an absolute path"; exit 1 ;; esac
 . /etc/os-release
 case "$ID" in debian|ubuntu) ;; *) echo "Debian or Ubuntu only (found: $ID)"; exit 1 ;; esac
@@ -123,9 +130,18 @@ ln -sf "/etc/nginx/sites-available/$DOMAIN" "/etc/nginx/sites-enabled/$DOMAIN"
 nginx -t && systemctl reload nginx
 
 echo "==> Let's Encrypt certificate (certbot's standard location, /etc/letsencrypt)"
-if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
+if [ -d "/etc/letsencrypt/live/$DOMAIN" ]; then
+  echo "    certificate for $DOMAIN already exists, keeping it"
+else
+  if [ -n "$EMAIL" ]; then
+    MAIL_ARG="-m $EMAIL"
+  elif ls /etc/letsencrypt/accounts/*/*/regr.json >/dev/null 2>&1; then
+    MAIL_ARG=""   # certbot already has an account; it uses that
+  else
+    echo "certbot has no account yet. Run again with --email you@example.com"; exit 1
+  fi
   certbot certonly --webroot -w /var/www/html -d "$DOMAIN" \
-    -m "$EMAIL" --agree-tos --no-eff-email --non-interactive
+    $MAIL_ARG --agree-tos --no-eff-email --non-interactive
 fi
 # certbot renews on its own timer; reload nginx afterwards so it picks up the new certificate.
 install -d /etc/letsencrypt/renewal-hooks/deploy

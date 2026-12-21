@@ -17,7 +17,7 @@ browser --https--> nginx (TLS) --> node (pm2, 127.0.0.1:3000) <==wss== phone
 Point the DNS record for `mold.rscal.dev` at the server, open ports 80 and 443, then:
 
 ```sh
-sudo ./deploy/install.sh you@example.com
+sudo ./deploy/install.sh
 ```
 
 Two places hold the install:
@@ -41,7 +41,7 @@ The web server, certificate, and domain setup are standard system components and
 To install on an external drive, format it as ext4, xfs or btrfs and mount it without `noexec`, then pass its path:
 
 ```sh
-sudo ./deploy/install.sh you@example.com /mnt/usb/mold
+sudo ./deploy/install.sh --folder /mnt/usb/mold
 ```
 
 The service waits for that drive at boot (`RequiresMountsFor`). If the drive is unplugged, the relay stops until it's back. Nothing is lost, because recordings live on the phone.

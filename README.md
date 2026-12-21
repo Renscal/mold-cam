@@ -12,8 +12,9 @@ Timelapse camera app for Android, plus the password-protected web relay that ser
 On a Debian or Ubuntu machine, as your normal user:
 
 ```sh
-sh bootstrap.sh you@example.com                      # installs to /opt/mold
-sh bootstrap.sh you@example.com /mnt/usb/mold        # installs to an external drive
+sh bootstrap.sh                                      # installs to /opt/mold
+sh bootstrap.sh --folder /mnt/usb/mold               # installs to an external drive
+sh bootstrap.sh --email you@example.com              # only if certbot has no account yet
 ```
 
 That downloads this repository into the current folder and runs `server/deploy/install.sh`.
