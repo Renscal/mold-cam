@@ -54,6 +54,10 @@ class MainActivity : Activity() {
                 else startCapture()
             }
         }
+        val view = Button(this).apply {
+            text = "View camera"
+            setOnClickListener { startActivity(Intent(this@MainActivity, CameraViewActivity::class.java)) }
+        }
         val stop = Button(this).apply {
             text = "Stop"
             setOnClickListener { stopService(Intent(this@MainActivity, CaptureService::class.java)) }
@@ -67,6 +71,7 @@ class MainActivity : Activity() {
                 addView(tokenField)
                 addView(save)
                 addView(start)
+                addView(view)
                 addView(stop)
             }
         )

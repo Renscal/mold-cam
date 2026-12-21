@@ -16,7 +16,9 @@
   .card { background: #18181b; border: 1px solid #26262c; border-radius: 12px; padding: 14px; }
   .card + .card { margin-top: 16px; }
   .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #9ca3af; margin: 0 0 10px; }
-  #live { width: 100%; display: block; border-radius: 8px; background: #000; min-height: 200px; }
+  .frame { position: relative; width: 100%; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 8px; background: #000; }
+  #live { position: absolute; top: 50%; left: 50%; width: 100%; height: 100%; object-fit: contain; transform: translate(-50%, -50%); }
+  #live.rot { width: 133.33%; height: 75%; transform: translate(-50%, -50%) rotate(90deg); }
   label { display: block; font-size: 13px; color: #9ca3af; margin: 12px 0 4px; }
   input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #33333b; background: #0e0e10; color: #eee; font: inherit; }
   button { font: inherit; padding: 9px 14px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; margin: 12px 8px 0 0; }
@@ -45,7 +47,8 @@
   <section>
     <div class="card">
       <h2>Live view</h2>
-      <img id="live" alt="live camera">
+      <div class="frame"><img id="live" alt="live camera"></div>
+      <p><button id="rot" type="button">Rotate 90&deg;</button></p>
     </div>
     <div class="card">
       <h2>Recordings</h2>
@@ -137,6 +140,15 @@ async function pollStatus() {
     $('twStart').disabled = live || busy;
     $('twStop').disabled = !(live || busy);
     if (!$('live').src) $('live').src = withToken('/stream.mjpeg');
+    if (!$('rot').dataset.bound) {
+      $('rot').dataset.bound = '1';
+      $('live').classList.toggle('rot', localStorage.getItem('mold-rot') === '1');
+      $('rot').onclick = () => {
+        const on = !$('live').classList.contains('rot');
+        $('live').classList.toggle('rot', on);
+        localStorage.setItem('mold-rot', on ? '1' : '0');
+      };
+    }
   } catch (e) {
     $('conn').textContent = 'offline: ' + e.message;
   }
