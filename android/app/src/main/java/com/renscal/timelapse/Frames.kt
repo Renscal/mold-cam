@@ -106,23 +106,15 @@ object Frames {
         src.recycle()
         val total = elapsedMs / 1000
         val text = "%02d:%02d".format(total / 60, total % 60)
-        val size = bmp.height * 0.07f
+        val size = bmp.height * 0.035f
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = size
-            typeface = Typeface.DEFAULT_BOLD
-            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
         }
-        val outline = Paint(fill).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = size * 0.12f
-            color = Color.BLACK
-        }
-        val x = bmp.width / 2f
-        val y = bmp.height * 0.04f + size
-        val canvas = Canvas(bmp)
-        canvas.drawText(text, x, y, outline)
-        canvas.drawText(text, x, y, fill)
+        val margin = bmp.height * 0.02f
+        Canvas(bmp).drawText(text, bmp.width - margin, bmp.height - margin, fill)
         val os = ByteArrayOutputStream(bmp.byteCount / 8)
         bmp.compress(Bitmap.CompressFormat.JPEG, 85, os)
         bmp.recycle()

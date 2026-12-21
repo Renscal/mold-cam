@@ -225,7 +225,7 @@ async function loadRecordings() {
       del.textContent = 'Delete';
       del.className = 'stop';
       del.disabled = r.recording || isFrames;
-      del.onclick = () => deleteRecording(r.name);
+      del.onclick = () => deleteRecording(r.name, r.frames);
       dl.style.display = isFrames ? 'none' : '';
       act.append(play, dl, del);
       tr.append(act);
@@ -310,8 +310,9 @@ function playRecording(name) {
   v.play().catch(() => {});
 }
 
-async function deleteRecording(name) {
-  if (!confirm(`Delete ${name}?`)) return;
+async function deleteRecording(name, frames = 0) {
+  // Only long recordings ask first.
+  if (frames > 100 && !confirm(`Delete ${name} (${frames} frames)?`)) return;
   try {
     await api('DELETE', '/api/recordings/' + encodeURIComponent(name));
     loadRecordings();
