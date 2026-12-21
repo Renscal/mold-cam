@@ -261,22 +261,6 @@ class CaptureService : LifecycleService() {
         Prefs.saveZoom(this, z)
     }
 
-    // Twitch gets only the timelapse frames: each saved frame is shown for one second, then the next one.
-    private var livePtsUs = 0L
-
-    private fun sendKeptToTwitch(nv12: ByteArray, w: Int, h: Int) {
-        val enc = live ?: return
-        try {
-            repeat(30) {
-                enc.encode(nv12, livePtsUs)
-                livePtsUs += 33_333L
-            }
-        } catch (e: Exception) {
-            Hub.error = "Twitch: ${e.message}"
-            stopLiveNow()
-        }
-    }
-
     // Changing the size ends the current recording and the Twitch stream, which are tied to the old size.
     fun setResolution(w: Int, h: Int) {
         Prefs.saveResolution(this, w, h)
@@ -323,7 +307,6 @@ class CaptureService : LifecycleService() {
             if (tl != null) {
                 val fused = FocusStack.fuse(frames, w, h)
                 tl.add(fused, stackKeepMs)
-                sendKeptToTwitch(fused, w, h)
                 Hub.recFrames = tl.kept
             }
         } catch (e: Exception) {
@@ -378,8 +361,9 @@ class CaptureService : LifecycleService() {
             val stacking = stackFrames != null
             val wantTl = !stacking && tl != null && tl.shouldKeep(nowMs)
             val wantStack = stacking && nowMs - stackStartMs >= SETTLE_MS
+            val wantLive = lv != null && nowNs - lastLiveNs >= 33_000_000L
             val wantJpeg = nowMs - Hub.viewerSeenMs < 5_000 && nowMs - lastJpegMs >= 100
-            if (!wantTl && !wantStack && !wantJpeg) return
+            if (!wantTl && !wantStack && !wantLive && !wantJpeg) return
 
             val size = w * h * 3 / 2
             var buf = nv12
@@ -394,12 +378,20 @@ class CaptureService : LifecycleService() {
             if (wantTl) {
                 try {
                     tl!!.add(buf, nowMs)
-                    sendKeptToTwitch(buf, w, h)
                     Hub.recFrames = tl.kept
                 } catch (e: Exception) {
                     Hub.error = "recording: ${e.message}"
                     recordWanted = false
                     stopRecordingNow()
+                }
+            }
+            if (wantLive) {
+                lastLiveNs = nowNs
+                try {
+                    lv!!.encode(buf, (nowNs - liveStartNs) / 1000)
+                } catch (e: Exception) {
+                    Hub.error = "Twitch: ${e.message}"
+                    stopLiveNow()
                 }
             }
             if (wantJpeg) {
@@ -431,16 +423,15 @@ class CaptureService : LifecycleService() {
     private fun startLive(pub: RtmpPublisher, w: Int, h: Int) {
         try {
             liveStartNs = SystemClock.elapsedRealtimeNanos()
-            livePtsUs = 0L
             lastLiveNs = 0L
             live = H264Encoder(
                 width = w,
                 height = h,
                 fps = 30,
-                bitrate = 3_000_000,
+                bitrate = 6_000_000,
                 cbr = true,
                 keyframeSec = 2,
-                sink = LiveSink(pub, w, h, 30, 3_000_000),
+                sink = LiveSink(pub, w, h, 30, 6_000_000),
             )
             Hub.twitch = "live"
         } catch (e: Exception) {
