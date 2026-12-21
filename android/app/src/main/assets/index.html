@@ -40,6 +40,7 @@
 <body>
 <header>
   <h1>Timelapse Cam</h1>
+  <div id="clock" style="text-align:center;font-size:2.4em;font-weight:600;font-variant-numeric:tabular-nums">00:00</div>
   <div id="conn">connecting…</div>
 </header>
 
@@ -59,6 +60,10 @@
         <tbody id="recs"><tr><td colspan="5" class="muted">none yet</td></tr></tbody>
       </table>
       <video id="player" controls preload="metadata" style="display:none"></video>
+      <div id="slideWrap" style="display:none">
+        <img id="slide" alt="recording frame" style="max-width:100%;border-radius:8px;background:#000">
+        <div><button id="slidePlay" type="button">Play</button> <input id="slideRange" type="range" min="0" max="0" value="0" style="width:60%"> <span id="slideLbl"></span> <button type="button" onclick="hideSlides()">Close</button></div>
+      </div>
     </div>
   </section>
 
@@ -144,6 +149,8 @@ async function pollStatus() {
     const s = await api('GET', '/api/status');
     $('conn').textContent = `connected · ${s.ip}:${s.port} · camera ${s.camera}`;
     $('recDot').className = 'dot' + (s.recording ? ' rec' : '');
+    clockBase = s.recording ? s.elapsed : null;
+    clockAt = Date.now();
     $('recState').textContent = s.recording
       ? `Recording · ${s.frames} frames kept · ${fmtDur(s.elapsed)}`
       : 'Idle';
@@ -201,7 +208,8 @@ async function loadRecordings() {
     for (const r of items) {
       const tr = document.createElement('tr');
       const when = new Date(r.created).toLocaleString();
-      tr.append(cell(r.recording ? when + ' (recording)' : when));
+      const isFrames = r.kind === 'frames';
+      tr.append(cell(r.recording ? when + ' (recording)' : isFrames ? when + ' (processing)' : when));
       tr.append(cell(r.duration ? `${fmtDur(r.duration)} (${Math.round(r.speedup)}×)` : '—'));
       tr.append(cell(r.frames));
       tr.append(cell(fmtSize(r.size)));
@@ -210,7 +218,7 @@ async function loadRecordings() {
       act.className = 'actions';
       const play = document.createElement('button');
       play.textContent = 'Play';
-      play.onclick = () => playRecording(r.name);
+      play.onclick = () => (isFrames ? openFrames(r.name) : playRecording(r.name));
       const dl = document.createElement('a');
       dl.className = 'btn';
       dl.textContent = 'Download';
@@ -219,8 +227,9 @@ async function loadRecordings() {
       const del = document.createElement('button');
       del.textContent = 'Delete';
       del.className = 'stop';
-      del.disabled = r.recording;
+      del.disabled = r.recording || isFrames;
       del.onclick = () => deleteRecording(r.name);
+      dl.style.display = isFrames ? 'none' : '';
       act.append(play, dl, del);
       tr.append(act);
       tb.append(tr);
@@ -230,7 +239,74 @@ async function loadRecordings() {
   }
 }
 
+let slide = null;
+let slideRefresh = null;
+let slidePlaying = null;
+
+function hideSlides() {
+  stopSlidePlay();
+  clearInterval(slideRefresh);
+  slide = null;
+  $('slideWrap').style.display = 'none';
+}
+function stopSlidePlay() {
+  if (slidePlaying) clearInterval(slidePlaying);
+  slidePlaying = null;
+  $('slidePlay').textContent = 'Play';
+}
+async function openFrames(name) {
+  hideSlides();
+  $('player').pause();
+  $('player').style.display = 'none';
+  slide = { name, files: [], i: 0 };
+  $('slideWrap').style.display = 'block';
+  await refreshFrames(true);
+  slideRefresh = setInterval(() => refreshFrames(false), 30000);
+}
+async function refreshFrames(jumpToLast) {
+  if (!slide) return;
+  try {
+    const info = await api('GET', '/api/frames/' + encodeURIComponent(slide.name));
+    const atEnd = slide.i >= slide.files.length - 1;
+    slide.files = info.files;
+    if (jumpToLast || atEnd) slide.i = Math.max(0, slide.files.length - 1);
+    $('slideRange').max = Math.max(0, slide.files.length - 1);
+    showFrame();
+  } catch (e) {
+    $('slideLbl').textContent = 'could not load frames: ' + e.message;
+  }
+}
+function showFrame() {
+  if (!slide) return;
+  if (!slide.files.length) {
+    $('slideLbl').textContent = 'no frames yet';
+    return;
+  }
+  slide.i = Math.min(slide.i, slide.files.length - 1);
+  $('slide').src = withToken('/frames/' + slide.name + '/' + slide.files[slide.i]);
+  $('slideRange').value = slide.i;
+  $('slideLbl').textContent = `${slide.i + 1} / ${slide.files.length}`;
+}
+function togglePlay() {
+  if (slidePlaying) return stopSlidePlay();
+  $('slidePlay').textContent = 'Pause';
+  slidePlaying = setInterval(() => {
+    if (!slide || !slide.files.length) return;
+    slide.i = (slide.i + 1) % slide.files.length;
+    showFrame();
+  }, 125);
+}
+$('slidePlay').onclick = togglePlay;
+$('slideRange').oninput = (e) => {
+  stopSlidePlay();
+  if (slide) {
+    slide.i = Number(e.target.value);
+    showFrame();
+  }
+};
+
 function playRecording(name) {
+  hideSlides();
   const v = $('player');
   v.src = withToken('/files/' + encodeURIComponent(name));
   v.style.display = 'block';
@@ -281,6 +357,16 @@ $('twStop').onclick = async () => {
 pollStatus();
 loadRecordings();
 setInterval(pollStatus, 1000);
+
+// Recording time counter in the header. Counts up every quarter second between status polls.
+let clockBase = null;
+let clockAt = 0;
+function tickClock() {
+  const total = clockBase === null ? 0 : Math.floor(clockBase + (Date.now() - clockAt) / 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  $('clock').textContent = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+setInterval(tickClock, 250);
 setInterval(loadRecordings, 5000);
 </script>
 </body>

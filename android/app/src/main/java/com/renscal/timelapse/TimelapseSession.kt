@@ -18,12 +18,12 @@ class TimelapseSession(
     height: Int,
     private val intervalMs: Long,
     private val fps: Int,
+    private val startedAt: Long = System.currentTimeMillis(),
 ) {
     private val muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     private var track = -1
     private var muxerStarted = false
     private var lastKeptMs = 0L
-    private val startedAt = System.currentTimeMillis()
 
     var kept = 0
         private set

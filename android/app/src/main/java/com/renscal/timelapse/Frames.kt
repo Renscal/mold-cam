@@ -42,6 +42,41 @@ object Frames {
         }
     }
 
+    /** Packed NV12 (Y plane, then interleaved U,V) from an ARGB bitmap. */
+    fun argbToNv12(bmp: android.graphics.Bitmap, out: ByteArray) {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        var yi = 0
+        for (i in 0 until w * h) {
+            val c = px[i]
+            val r = (c shr 16) and 255
+            val g = (c shr 8) and 255
+            val b = c and 255
+            out[yi++] = (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).coerceIn(0, 255).toByte()
+        }
+        var ci = w * h
+        for (y in 0 until h step 2) {
+            for (x in 0 until w step 2) {
+                var rs = 0
+                var gs = 0
+                var bs = 0
+                for (dy in 0..1) for (dx in 0..1) {
+                    val c = px[(y + dy) * w + x + dx]
+                    rs += (c shr 16) and 255
+                    gs += (c shr 8) and 255
+                    bs += c and 255
+                }
+                val r = rs / 4
+                val g = gs / 4
+                val b = bs / 4
+                out[ci++] = (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+                out[ci++] = (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+            }
+        }
+    }
+
     /** Swaps the chroma pairs in place (NV12 -> NV21) and compresses to JPEG. Call after encoding. */
     fun nv12ToJpeg(nv12: ByteArray, w: Int, h: Int, quality: Int): ByteArray {
         var i = w * h

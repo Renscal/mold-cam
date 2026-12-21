@@ -232,7 +232,7 @@ function proxyToPhone(req, res, url) {
 // ---------- routes ----------
 
 // Everything the site needs comes from the phone, including the page itself.
-const PROXY_PREFIXES = ['/api/', '/files/', '/stream.mjpeg', '/snapshot.jpg'];
+const PROXY_PREFIXES = ['/api/', '/files/', '/frames/', '/stream.mjpeg', '/snapshot.jpg'];
 const PHONE_PAGES = ['/', '/index.html'];
 
 async function handle(req, res) {

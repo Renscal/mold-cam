@@ -10,6 +10,8 @@ import java.io.RandomAccessFile
 class Api(private val ctx: Context, private val token: String) : HttpServer.Handler {
 
     private val nameRule = Regex("^tl_[0-9_]+\\.mp4$")
+    private val folderRule = Regex("^tl_[0-9_]+\\.frames$")
+    private val frameRule = Regex("^[0-9]{6}\\.jpg$")
 
     /** Direct LAN requests: must carry the local token. */
     override fun handle(req: Req, res: Res) {
@@ -73,6 +75,10 @@ class Api(private val ctx: Context, private val token: String) : HttpServer.Hand
             req.method == "DELETE" && req.path.startsWith("/api/recordings/") ->
                 delete(req.path.removePrefix("/api/recordings/"), res)
 
+            req.method == "GET" && req.path.startsWith("/api/frames/") ->
+                framesInfo(req.path.removePrefix("/api/frames/"), res)
+            req.method == "GET" && req.path.startsWith("/frames/") ->
+                frameImage(req.path.removePrefix("/frames/"), res)
             req.method == "GET" && req.path.startsWith("/files/") ->
                 file(req.path.removePrefix("/files/"), req, res)
 
@@ -165,8 +171,45 @@ class Api(private val ctx: Context, private val token: String) : HttpServer.Hand
                     .put("recording", f.name == Hub.currentFile && Hub.recording)
             )
         }
+        // Recordings still being written, or waiting to be turned into MP4, are frame folders.
+        for (d in dir.listFiles()?.filter { it.isDirectory && folderRule.matches(it.name) } ?: emptyList()) {
+            val idx = runCatching { JSONObject(File(d, "index.json").readText()) }.getOrNull() ?: continue
+            val active = d.name == Hub.currentFile && Hub.recording
+            val frames = idx.optInt("frames", 0)
+            arr.put(
+                JSONObject()
+                    .put("name", d.name)
+                    .put("kind", "frames")
+                    .put("size", d.walk().filter { it.isFile }.sumOf { it.length() })
+                    .put("created", idx.optLong("created", d.lastModified()))
+                    .put("frames", frames)
+                    .put("duration", frames / idx.optDouble("fps", 1.0).coerceAtLeast(1.0))
+                    .put("speedup", idx.optDouble("interval_s", 0.0) * idx.optDouble("fps", 0.0))
+                    .put("recording", active)
+            )
+        }
         return arr
     }
+
+    // Frame list for playing back a recording that is still being written.
+    private fun framesInfo(name: String, res: Res) {
+        val d = File(CaptureService.recordingsDir(ctx), name)
+        if (!folderRule.matches(name) || !d.isDirectory) return notFound(res)
+        val files = d.listFiles { f -> frameRule.matches(f.name) }?.map { it.name }?.sorted() ?: emptyList()
+        val fps = runCatching { JSONObject(File(d, "index.json").readText()).optInt("fps", 30) }.getOrDefault(30)
+        ok(res, JSONObject().put("fps", fps).put("files", JSONArray(files)))
+    }
+
+    private fun frameImage(rel: String, res: Res) {
+        val parts = rel.split("/")
+        if (parts.size != 2 || !folderRule.matches(parts[0]) || !frameRule.matches(parts[1])) return notFound(res)
+        val f = File(File(CaptureService.recordingsDir(ctx), parts[0]), parts[1])
+        if (!f.isFile) return notFound(res)
+        res.send(200, "image/jpeg", f.readBytes())
+    }
+
+    private fun notFound(res: Res) =
+        res.send(404, "text/plain; charset=utf-8", "not found".toByteArray())
 
     private fun delete(name: String, res: Res) {
         if (!nameRule.matches(name)) {

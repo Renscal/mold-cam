@@ -82,7 +82,7 @@ class CaptureService : LifecycleService() {
     private var recordWanted = false
     private var recIntervalMs = 2000L
     private var recFps = 30
-    private var timelapse: TimelapseSession? = null
+    private var timelapse: FrameFolder? = null
     private var publisher: RtmpPublisher? = null
     private var live: H264Encoder? = null
     private var liveStartNs = 0L
@@ -93,6 +93,8 @@ class CaptureService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Finish any folders left behind by a crash or reboot.
+        recordingsDir(this).listFiles { f -> f.isDirectory && f.name.endsWith(".frames") }?.forEach { Compactor.enqueue(it) }
         startInForeground()
         api = Api(this, Prefs.token(this))
         restartTunnel()
@@ -279,7 +281,7 @@ class CaptureService : LifecycleService() {
     }
 
     // frameExec: called once the lens has settled at the current step.
-    private fun stackStep(buf: ByteArray, w: Int, h: Int, nowMs: Long, tl: TimelapseSession?) {
+    private fun stackStep(buf: ByteArray, w: Int, h: Int, nowMs: Long, tl: FrameFolder?) {
         val frames = stackFrames ?: return
         frames.add(buf.copyOf())
         stackStep++
@@ -330,8 +332,8 @@ class CaptureService : LifecycleService() {
 
             if (timelapse != null && nowMs - segStartMs >= SEGMENT_MS) stopRecordingNow() // rotate to a new file
             if (recordWanted && timelapse == null) {
-                val f = newRecordingFile()
-                timelapse = TimelapseSession(f, w, h, recIntervalMs, recFps)
+                val f = newRecordingDir()
+                timelapse = FrameFolder(f, w, h, recIntervalMs, recFps)
                 segStartMs = nowMs
                 Hub.recording = true
                 Hub.recFrames = 0
@@ -399,6 +401,7 @@ class CaptureService : LifecycleService() {
         Hub.recording = false
         try {
             tl.finish()
+            Compactor.enqueue(tl.dir)
         } catch (e: Exception) {
             Hub.error = "recording: ${e.message}"
         }
@@ -439,9 +442,9 @@ class CaptureService : LifecycleService() {
         if (Hub.twitch != "error") Hub.twitch = "off"
     }
 
-    private fun newRecordingFile(): File {
+    private fun newRecordingDir(): File {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        return File(recordingsDir(this), "tl_$stamp.mp4")
+        return File(recordingsDir(this), "tl_$stamp.frames")
     }
 
     private fun parseRtmpUrl(url: String): Triple<String, Int, String> {
