@@ -70,7 +70,7 @@ if ! "$NODE_DIR/bin/node" -v >/dev/null 2>&1; then
   tmp="$(mktemp -d "$STATE/runtime/tmp.XXXXXX")"
   base="https://nodejs.org/dist/latest-v22.x"
   curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
-  file="$(awk -v a="$NODE_ARCH" '$2 ~ ("^node-v[0-9.]+-" a "\\.tar\\.xz$") {print $2; exit}' "$tmp/SHASUMS256.txt")"
+  file="$(awk -v a="$NODE_ARCH" '$2 ~ ("^node-v[0-9.]+-" a "[.]tar[.]xz$") {print $2; exit}' "$tmp/SHASUMS256.txt")"
   [ -n "$file" ] || { echo "No Node.js $NODE_ARCH download found"; exit 1; }
   curl -fsSL -o "$tmp/$file" "$base/$file"
   (cd "$tmp" && grep " $file\$" SHASUMS256.txt | sha256sum -c -)
