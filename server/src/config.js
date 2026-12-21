@@ -19,7 +19,7 @@ const STATE = process.env.MOLD_STATE || '/var/lib/mold';
 loadEnvFile(process.env.MOLD_ENV_FILE || path.join(STATE, 'config', 'mold.env'));
 
 module.exports = {
-  port: parseInt(process.env.PORT || '3000', 10),
+  port: parseInt(process.env.PORT || '3100', 10),
   host: process.env.HOST || '127.0.0.1',
   deviceToken: process.env.DEVICE_TOKEN || '',
   passwordHash: process.env.SITE_PASSWORD_HASH || '',

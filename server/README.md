@@ -9,7 +9,7 @@ to this server, so it works from any network with no port forwarding. Browsers t
 server; the server passes each request down to the phone and returns the phone's response.
 
 ```
-browser --https--> nginx (TLS) --> node (pm2, 127.0.0.1:3000) <==wss== phone
+browser --https--> nginx (TLS) --> node (pm2, 127.0.0.1:3100) <==wss== phone
 ```
 
 ## Deploy (Debian/Ubuntu server)
@@ -89,6 +89,6 @@ Re-running the installer updates the app and keeps the password, token, and cert
 ```sh
 npm install
 mkdir -p config
-printf 'PORT=3000\nDEVICE_TOKEN=dev\nSITE_PASSWORD_HASH=%s\n' "$(printf '%s' test-password-123456 | node scripts/set-password.js)" > config/mold.env
+printf 'PORT=3100\nDEVICE_TOKEN=dev\nSITE_PASSWORD_HASH=%s\n' "$(printf '%s' test-password-123456 | node scripts/set-password.js)" > config/mold.env
 MOLD_ENV_FILE=config/mold.env npm start
 ```

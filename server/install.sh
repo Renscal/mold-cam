@@ -96,7 +96,7 @@ if [ ! -f "$ENV_FILE" ]; then
   DEVICE_TOKEN="$(openssl rand -hex 32)"
   umask 077
   cat > "$ENV_FILE" <<ENV
-PORT=3000
+PORT=3100
 HOST=127.0.0.1
 SITE_PASSWORD_HASH=$HASH
 DEVICE_TOKEN=$DEVICE_TOKEN
@@ -109,6 +109,7 @@ ENV
   echo "It is stored in $ENV_FILE."
   echo
 else
+  sed -i "s/^PORT=.*/PORT=3100/" "$ENV_FILE"   # the app moved off 3000 (Wiki.js uses it)
   echo "Keeping existing $ENV_FILE"
 fi
 
