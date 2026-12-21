@@ -14,56 +14,74 @@ browser --https--> nginx (TLS) --> node (pm2, 127.0.0.1:3000) <==wss== phone
 
 ## Deploy (Debian/Ubuntu server)
 
-Point the DNS record for `mold.rscal.dev` at the server, open ports 80 and 443, then:
+Run the installer from this folder. It installs the server into this same folder:
 
 ```sh
-sudo ./deploy/install.sh
+sudo ./install.sh                                  # asks for the site password once
+sudo ./install.sh --email you@example.com          # only if certbot has no account yet
 ```
 
-Two places hold the install:
+Point the DNS record for `mold.rscal.dev` at the server and open ports 80 and 443 first.
+
+Inside this folder (created by the installer and ignored by git):
 
 ```
-<install folder>/          the app only (default /opt/mold; may be an external drive)
-  app/      server code, node_modules, pm2 config
-  runtime/  private copy of Node.js 22
-  config/   mold.env: site password hash and phone token (mode 640)
-  data/     pm2 state and logs
-  bin/      pm2 wrapper
-
-/etc/nginx/sites-available/mold.rscal.dev   web server site (TLS, proxy to the app)
-/etc/letsencrypt/                            certificate and renewal (certbot)
-/var/www/html/.well-known/                   certificate challenge files
-/etc/systemd/system/mold.service             starts the app at boot
+runtime/   private Node.js 22
+config/    mold.env: site password hash and phone token (mode 640)
+data/pm2/  pm2 state and logs
+bin/pm2    pm2 wrapper
 ```
 
-The web server, certificate, and domain setup are standard system components and stay outside the install folder.
+Outside it, where nginx and certbot expect them:
 
-To install on an external drive, format it as ext4, xfs or btrfs and mount it without `noexec`, then pass its path:
+- `/etc/nginx/sites-available/mold.rscal.dev`: the web server site
+- `/etc/letsencrypt/`: the certificate and its renewal (certbot's timer, with a hook that reloads nginx)
+- `/var/www/html/.well-known/`: challenge files for issuing the certificate
+- `/etc/systemd/system/mold.service`: starts the app at boot
 
-```sh
-sudo ./deploy/install.sh --folder /mnt/usb/mold
-```
-
-The service waits for that drive at boot (`RequiresMountsFor`). If the drive is unplugged, the relay stops until it's back. Nothing is lost, because recordings live on the phone.
-Certbot's own timer renews the certificate and a hook reloads nginx.
-
-The script asks for the site password once and prints the phone token. Re-running it updates
-the app and keeps the password and token.
+The folder must be readable by the `mold` user, and it can be on an external drive formatted as
+ext4, xfs or btrfs and not mounted `noexec`. The service waits for that drive at boot.
 
 Check it:
 
 ```sh
 curl -s https://mold.rscal.dev/healthz        # ok
-<install folder>/bin/pm2 status                      # mold: online
+./bin/pm2 status                              # mold: online
 sudo certbot renew --dry-run                  # certificate renewal test
 ```
 
+Re-running the installer updates the app and keeps the password, token, and certificate.
+
+## Files
+
+| Path | Purpose |
+| --- | --- |
+| `src/server.js` | HTTP routes, login sessions, phone WebSocket, request relay |
+| `src/config.js` | loads `config/mold.env` |
+| `src/password.js` | scrypt password hashing |
+| `public/login.html` | password page (the only page the server itself serves) |
+| `public/offline.html` | shown when the phone isn't connected |
+| `ecosystem.config.js` | pm2 definition for the app (runs as the `mold` user) |
+| `install.sh` | installer |
+| `deploy/nginx-*.conf` | nginx site templates (HTTP for the challenge, then HTTPS) |
+| `scripts/set-password.js` | makes a password hash |
+
+## Security notes
+
+- Site access needs the password. Sessions are HttpOnly, Secure, SameSite=Strict cookies that
+  last 7 days. Login is limited to 8 failed tries per IP per 15 minutes.
+- The phone authenticates with `DEVICE_TOKEN` (`Authorization: Bearer`). Use a different
+  token from the site password.
+- Node listens only on 127.0.0.1. Only nginx is public.
+- To change the password: `printf '%s' 'NEW PASSWORD' | ./runtime/node/bin/node scripts/set-password.js`,
+  copy the output into `SITE_PASSWORD_HASH` in `config/mold.env`, then `./bin/pm2 restart mold`.
+  Restarting also logs out all sessions.
 
 ## Local testing
 
 ```sh
 npm install
-PW=test-password-123456
-HASH=$(printf '%s' "$PW" | node scripts/set-password.js)
-MOLD_ENV_FILE=/nonexistent PORT=3000 DEVICE_TOKEN=dev SITE_PASSWORD_HASH="$HASH" npm start
+mkdir -p config
+printf 'PORT=3000\nDEVICE_TOKEN=dev\nSITE_PASSWORD_HASH=%s\n' "$(printf '%s' test-password-123456 | node scripts/set-password.js)" > config/mold.env
+npm start
 ```

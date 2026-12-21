@@ -14,7 +14,8 @@ function loadEnvFile(file) {
   }
 }
 
-const INSTALL_ROOT = process.env.MOLD_ROOT || '/opt/mold';
+const path = require('path');
+const INSTALL_ROOT = process.env.MOLD_ROOT || path.join(__dirname, '..');
 loadEnvFile(process.env.MOLD_ENV_FILE || `${INSTALL_ROOT}/config/mold.env`);
 
 module.exports = {

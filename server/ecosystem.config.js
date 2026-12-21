@@ -1,13 +1,13 @@
-// pm2 definition for the app. Started by deploy/install.sh.
-// The install folder (may be on an external drive). Set by deploy/install.sh via MOLD_ROOT.
-const ROOT = process.env.MOLD_ROOT || '/opt/mold';
+// pm2 definition for the app. Started by install.sh.
+// The install folder is the folder this file is in.
+const ROOT = __dirname;
 
 module.exports = {
   apps: [
     {
       name: 'mold',
-      script: `${ROOT}/app/src/server.js`,
-      cwd: `${ROOT}/app`,
+      script: `${ROOT}/src/server.js`,
+      cwd: ROOT,
       interpreter: `${ROOT}/runtime/node/bin/node`,
       uid: 'mold', // the server runs unprivileged
       gid: 'mold',
