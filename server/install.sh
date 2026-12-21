@@ -38,7 +38,7 @@ done
 case "$ID" in debian|ubuntu) ;; *) echo "Debian or Ubuntu only (found: $ID)"; exit 1 ;; esac
 
 echo "==> Checking locations"
-install -d -m 750 "$STATE"
+install -d -m 755 "$STATE"   # the mold user must be able to pass through it
 STATE_FS="$(findmnt -n -o FSTYPE -T "$STATE")"
 case "$STATE_FS" in
   ext4|ext3|xfs|btrfs) ;;
@@ -89,6 +89,9 @@ echo "==> Dependencies (no bin symlinks, so they work on drives without symlink 
 echo "==> Service user, password and token"
 id mold >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin mold
 ENV_FILE="$STATE/config/mold.env"
+# the mold user runs Node from runtime/ and reads config/ (secrets stay unreadable to others)
+chmod 755 "$STATE/runtime" 2>/dev/null || true
+chown root:mold "$STATE/config" && chmod 750 "$STATE/config"
 if [ ! -f "$ENV_FILE" ]; then
   read -rsp "Choose the site password (5+ characters): " PW; echo
   HASH="$(printf '%s' "$PW" | node "$ROOT/scripts/set-password.js")"
