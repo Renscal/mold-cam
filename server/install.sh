@@ -17,6 +17,8 @@
 #   /etc/systemd/system/mold.service             starts the app at boot
 #
 # Safe to re-run to update. It keeps the existing password, token and certificate.
+# Needs bash (not sh/dash). Re-run under bash if started with sh.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"   # the app: this folder (may be on an external drive)
