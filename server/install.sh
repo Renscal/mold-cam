@@ -24,6 +24,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"   # the app: this folder (may be on an external drive)
 STATE="${MOLD_STATE:-/var/lib/mold}"    # secrets, Node and pm2 state: always on the system disk
 DOMAIN=mold.rscal.dev
+HTTPS_PORT="${MOLD_HTTPS_PORT:-8443}"   # port 443 may belong to another site on this server
 EMAIL=""
 
 while [ "$#" -gt 0 ]; do
@@ -147,7 +148,7 @@ printf '#!/bin/sh\nsystemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/de
 chmod 755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
 
 echo "==> nginx (HTTPS)"
-cp "$ROOT/deploy/nginx-mold.conf" "/etc/nginx/sites-available/$DOMAIN"
+sed "s/@HTTPS_PORT@/$HTTPS_PORT/g" "$ROOT/deploy/nginx-mold.conf" > "/etc/nginx/sites-available/$DOMAIN"
 nginx -t && systemctl reload nginx
 
 echo "==> Starting the app with pm2"
@@ -175,9 +176,10 @@ systemctl enable mold.service
 
 echo
 echo "Done."
-echo "  Check:     curl -s https://$DOMAIN/healthz"
+echo "  Check:     curl -s https://$DOMAIN:$HTTPS_PORT/healthz"
+echo "  Phone URL: wss://$DOMAIN:$HTTPS_PORT/ws/phone"
 echo "  Status:    $STATE/bin/pm2 status"
-echo "  Firewall:  open ports 80, 443 (and SSH) if a firewall is active"
+echo "  Firewall:  open ports 80, $HTTPS_PORT (and SSH) if a firewall is active"
 if [ "$APP_MOUNT" != "/" ]; then
   echo "  The app is on $APP_MOUNT, which must be connected for the relay to run."
 fi
