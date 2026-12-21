@@ -35,7 +35,16 @@ object Prefs {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getFloat("zoom", 1f)
 
     fun focusStack(ctx: Context): Boolean =
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("focusStack", false)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("focusStack", true)
+
+    fun resolution(ctx: Context): Pair<Int, Int> {
+        val p = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        return Pair(p.getInt("resW", 1920), p.getInt("resH", 1080))
+    }
+
+    fun saveResolution(ctx: Context, w: Int, h: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt("resW", w).putInt("resH", h).apply()
+    }
 
     fun saveFocusStack(ctx: Context, on: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("focusStack", on).apply()

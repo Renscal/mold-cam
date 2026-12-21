@@ -30,7 +30,7 @@ class FrameFolder(
 
     fun add(nv12: ByteArray, nowMs: Long) {
         // nv12ToJpeg swaps the chroma in place, so give it a copy.
-        val jpg = Frames.nv12ToJpeg(nv12.copyOf(), width, height, 85)
+        val jpg = Frames.nv12ToJpeg(nv12.copyOf(), width, height, 95)
         File(dir, "%06d.jpg".format(kept + 1)).writeBytes(Frames.stampTime(jpg, System.currentTimeMillis() - startedAt))
         kept++
         lastKeptMs = nowMs

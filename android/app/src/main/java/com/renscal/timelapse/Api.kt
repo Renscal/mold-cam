@@ -91,6 +91,17 @@ class Api(private val ctx: Context, private val token: String) : HttpServer.Hand
                     ok(res, JSONObject().put("zoom", Hub.zoom.toDouble()).put("zoomMin", Hub.zoomMin.toDouble()).put("zoomMax", Hub.zoomMax.toDouble()))
                 }
             }
+            req.method == "POST" && req.path == "/api/resolution" -> {
+                val b = body(req)
+                val w = b.optInt("width", 0)
+                val h = b.optInt("height", 0)
+                val svc = CaptureService.instance
+                if (svc == null || w <= 0 || h <= 0) unavailable(res)
+                else {
+                    svc.setResolution(w, h)
+                    ok(res, JSONObject().put("width", w).put("height", h))
+                }
+            }
             req.method == "POST" && req.path == "/api/focusstack" -> {
                 val svc = CaptureService.instance
                 if (svc == null) unavailable(res)
@@ -133,6 +144,8 @@ class Api(private val ctx: Context, private val token: String) : HttpServer.Hand
             .put("zoomMin", Hub.zoomMin.toDouble())
             .put("zoomMax", Hub.zoomMax.toDouble())
             .put("focusStack", Hub.focusStack)
+            .put("width", Prefs.resolution(ctx).first)
+            .put("height", Prefs.resolution(ctx).second)
             .put("focusAvailable", Hub.focusMax > 0f)
             .put("recording", Hub.recording)
             .put("frames", Hub.recFrames)

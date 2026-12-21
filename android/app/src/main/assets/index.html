@@ -93,6 +93,20 @@
       <div class="err" id="twErr"></div>
     </div>
   </aside>
+  <section>
+    <div class="card">
+      <h2>Settings</h2>
+      <p><label>Resolution
+        <select id="resSel">
+          <option value="1280x720">1280 × 720</option>
+          <option value="1920x1080">1920 × 1080</option>
+        </select>
+      </label>
+      <button id="resSave" type="button">Apply</button>
+      <span id="resNote" class="muted"></span></p>
+      <p class="muted">Applying stops the current recording and the Twitch stream, then restarts the camera. Start them again afterwards.</p>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -168,10 +182,21 @@ async function pollStatus() {
       $('zlbl').textContent = `Zoom ${s.zoom.toFixed(1)}x`;
     }
     if (typeof s.focusStack === 'boolean') $('stack').checked = s.focusStack;
+    if (typeof s.width === 'number' && document.activeElement !== $('resSel')) $('resSel').value = `${s.width}x${s.height}`;
     $('stack').disabled = !s.focusAvailable;
     $('stackNote').textContent = s.focusAvailable ? '' : 'fixed focus on this camera';
     if (!$('rot').dataset.bound) {
       $('stack').onchange = () => setStackTo($('stack').checked);
+      $('resSave').onclick = async () => {
+        const [width, height] = $('resSel').value.split('x').map(Number);
+        $('resNote').textContent = 'applying...';
+        try {
+          await api('POST', '/api/resolution', { width, height });
+          $('resNote').textContent = `set to ${width}×${height}`;
+        } catch (e) {
+          $('resNote').textContent = 'failed: ' + e.message;
+        }
+      };
       $('zin').onclick = () => setZoomTo(zoomNow * 1.25);
       $('zout').onclick = () => setZoomTo(zoomNow / 1.25);
       $('rot').dataset.bound = '1';
