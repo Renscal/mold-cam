@@ -23,14 +23,18 @@ sudo ./install.sh --email you@example.com          # only if certbot has no acco
 
 Point the DNS record for `mold.rscal.dev` at the server and open ports 80 and 443 first.
 
-Inside this folder (created by the installer and ignored by git):
+The app runs from the folder the installer is in. That can be an external drive formatted as any
+filesystem, including exFAT or NTFS. Everything that needs real Unix permissions or symlinks stays on the
+system disk, in `/var/lib/mold` (ext4, xfs or btrfs):
 
 ```
-runtime/   private Node.js 22
-config/    mold.env: site password hash and phone token (mode 640)
-data/pm2/  pm2 state and logs
-bin/pm2    pm2 wrapper
+/var/lib/mold/runtime/   private Node.js 22
+/var/lib/mold/config/    mold.env: site password hash and phone token (mode 640)
+/var/lib/mold/data/pm2/  pm2 state and logs
+/var/lib/mold/bin/pm2    pm2 wrapper
 ```
+
+Dependencies are installed with `--no-bin-links`, so no symlinks are needed on the app folder.
 
 Outside it, where nginx and certbot expect them:
 
@@ -39,14 +43,13 @@ Outside it, where nginx and certbot expect them:
 - `/var/www/html/.well-known/`: challenge files for issuing the certificate
 - `/etc/systemd/system/mold.service`: starts the app at boot
 
-The folder must be readable by the `mold` user, and it can be on an external drive formatted as
-ext4, xfs or btrfs and not mounted `noexec`. The service waits for that drive at boot.
+The app folder must be readable by the `mold` user. The service waits for that drive at boot.
 
 Check it:
 
 ```sh
 curl -s https://mold.rscal.dev/healthz        # ok
-./bin/pm2 status                              # mold: online
+/var/lib/mold/bin/pm2 status                  # mold: online
 sudo certbot renew --dry-run                  # certificate renewal test
 ```
 
@@ -73,8 +76,8 @@ Re-running the installer updates the app and keeps the password, token, and cert
 - The phone authenticates with `DEVICE_TOKEN` (`Authorization: Bearer`). Use a different
   token from the site password.
 - Node listens only on 127.0.0.1. Only nginx is public.
-- To change the password: `printf '%s' 'NEW PASSWORD' | ./runtime/node/bin/node scripts/set-password.js`,
-  copy the output into `SITE_PASSWORD_HASH` in `config/mold.env`, then `./bin/pm2 restart mold`.
+- To change the password: `printf '%s' 'NEW PASSWORD' | /var/lib/mold/runtime/node/bin/node scripts/set-password.js`,
+  copy the output into `SITE_PASSWORD_HASH` in `/var/lib/mold/config/mold.env`, then `/var/lib/mold/bin/pm2 restart mold`.
   Restarting also logs out all sessions.
 
 ## Local testing

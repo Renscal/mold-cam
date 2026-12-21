@@ -19,7 +19,8 @@
 # Safe to re-run to update. It keeps the existing password, token and certificate.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")" && pwd)"   # the app: this folder (may be on an external drive)
+STATE="${MOLD_STATE:-/var/lib/mold}"    # secrets, Node and pm2 state: always on the system disk
 DOMAIN=mold.rscal.dev
 EMAIL=""
 
@@ -33,31 +34,34 @@ done
 . /etc/os-release
 case "$ID" in debian|ubuntu) ;; *) echo "Debian or Ubuntu only (found: $ID)"; exit 1 ;; esac
 
-echo "==> Installing into $ROOT"
-FSTYPE="$(findmnt -n -o FSTYPE -T "$ROOT")"
-MNT_OPTS="$(findmnt -n -o OPTIONS -T "$ROOT")"
-case "$FSTYPE" in
+echo "==> Checking locations"
+install -d -m 750 "$STATE"
+STATE_FS="$(findmnt -n -o FSTYPE -T "$STATE")"
+case "$STATE_FS" in
   ext4|ext3|xfs|btrfs) ;;
-  *) echo "Filesystem '$FSTYPE' can't hold the app. Use a drive formatted as ext4, xfs or btrfs."; exit 1 ;;
+  *) echo "$STATE is on '$STATE_FS'. Put it on ext4, xfs or btrfs (the system disk is usually fine)."; exit 1 ;;
 esac
-case ",$MNT_OPTS," in
-  *,noexec,*) echo "This drive is mounted noexec, so Node can't run from it. Remount it without noexec."; exit 1 ;;
+case ",$(findmnt -n -o OPTIONS -T "$STATE")," in
+  *,noexec,*) echo "$STATE is mounted noexec, so Node can't run. Remount it without noexec."; exit 1 ;;
 esac
-MOUNT_POINT="$(findmnt -n -o TARGET -T "$ROOT")"
-# The 'mold' service user must be able to read this folder.
+APP_FS="$(findmnt -n -o FSTYPE -T "$ROOT")"
+APP_MOUNT="$(findmnt -n -o TARGET -T "$ROOT")"
+echo "    app:   $ROOT ($APP_FS)"
+echo "    state: $STATE ($STATE_FS)"
+# The 'mold' service user must be able to read the app.
 if ! runuser -u nobody -- test -r "$ROOT/src/server.js"; then
   echo "The 'mold' service user can't read $ROOT. Make the folder and its parents readable (chmod o+rx)."; exit 1
 fi
 
-echo "==> System packages (nginx and certbot live outside this folder)"
+echo "==> System packages (nginx and certbot live outside both folders)"
 apt-get update -y
 apt-get install -y ca-certificates curl openssl xz-utils nginx certbot
 
-echo "==> Node.js (private copy in runtime/node)"
-NODE_DIR="$ROOT/runtime/node"
-mkdir -p "$ROOT/runtime" "$ROOT/data/pm2" "$ROOT/config" "$ROOT/bin"
+echo "==> Node.js (in $STATE/runtime/node)"
+NODE_DIR="$STATE/runtime/node"
+mkdir -p "$STATE/runtime" "$STATE/data/pm2" "$STATE/config" "$STATE/bin"
 if [ ! -x "$NODE_DIR/bin/node" ]; then
-  tmp="$(mktemp -d "$ROOT/runtime/tmp.XXXXXX")"
+  tmp="$(mktemp -d "$STATE/runtime/tmp.XXXXXX")"
   base="https://nodejs.org/dist/latest-v22.x"
   curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
   file="$(awk '/linux-x64\.tar\.xz$/ {print $2; exit}' "$tmp/SHASUMS256.txt")"
@@ -69,12 +73,12 @@ if [ ! -x "$NODE_DIR/bin/node" ]; then
 fi
 export PATH="$NODE_DIR/bin:$PATH"
 
-echo "==> Dependencies"
-(cd "$ROOT" && npm ci --omit=dev)
+echo "==> Dependencies (no bin symlinks, so they work on drives without symlink support)"
+(cd "$ROOT" && npm ci --omit=dev --no-bin-links)
 
 echo "==> Service user, password and token"
-id mold >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$ROOT/data" --shell /usr/sbin/nologin mold
-ENV_FILE="$ROOT/config/mold.env"
+id mold >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin mold
+ENV_FILE="$STATE/config/mold.env"
 if [ ! -f "$ENV_FILE" ]; then
   read -rsp "Choose the site password (12+ characters): " PW; echo
   HASH="$(printf '%s' "$PW" | node "$ROOT/scripts/set-password.js")"
@@ -99,14 +103,14 @@ else
 fi
 
 echo "==> pm2 wrapper"
-cat > "$ROOT/bin/pm2" <<WRAP
+cat > "$STATE/bin/pm2" <<WRAP
 #!/bin/sh
-# pm2 for this install. Its state lives in $ROOT/data/pm2.
-export MOLD_ROOT=$ROOT
-export PM2_HOME=$ROOT/data/pm2
-exec $ROOT/runtime/node/bin/node $ROOT/node_modules/pm2/bin/pm2 "\$@"
+# pm2 for this install. Its state lives in $STATE/data/pm2.
+export MOLD_STATE=$STATE
+export PM2_HOME=$STATE/data/pm2
+exec $NODE_DIR/bin/node $ROOT/node_modules/pm2/bin/pm2 "\$@"
 WRAP
-chmod 755 "$ROOT/bin/pm2"
+chmod 755 "$STATE/bin/pm2"
 
 echo "==> nginx (HTTP first, for the certificate challenge)"
 install -d -m 755 /var/www/html/.well-known/acme-challenge
@@ -138,21 +142,21 @@ cp "$ROOT/deploy/nginx-mold.conf" "/etc/nginx/sites-available/$DOMAIN"
 nginx -t && systemctl reload nginx
 
 echo "==> Starting the app with pm2"
-(cd "$ROOT" && "$ROOT/bin/pm2" startOrRestart ecosystem.config.js && "$ROOT/bin/pm2" save)
+(cd "$ROOT" && "$STATE/bin/pm2" startOrRestart ecosystem.config.js && "$STATE/bin/pm2" save)
 
 echo "==> Start at boot"
 cat > /etc/systemd/system/mold.service <<UNIT
 [Unit]
-Description=mold relay (pm2, installed in $ROOT)
+Description=mold relay (app in $ROOT, state in $STATE)
 After=network-online.target
 Wants=network-online.target
-RequiresMountsFor=$ROOT
+RequiresMountsFor=$ROOT $STATE
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=$ROOT/bin/pm2 resurrect
-ExecStop=$ROOT/bin/pm2 kill
+ExecStart=$STATE/bin/pm2 resurrect
+ExecStop=$STATE/bin/pm2 kill
 
 [Install]
 WantedBy=multi-user.target
@@ -163,8 +167,8 @@ systemctl enable mold.service
 echo
 echo "Done."
 echo "  Check:     curl -s https://$DOMAIN/healthz"
-echo "  Status:    $ROOT/bin/pm2 status"
+echo "  Status:    $STATE/bin/pm2 status"
 echo "  Firewall:  open ports 80, 443 (and SSH) if a firewall is active"
-if [ "$MOUNT_POINT" != "/" ]; then
-  echo "  This folder is on $MOUNT_POINT, which must be connected for the relay to run."
+if [ "$APP_MOUNT" != "/" ]; then
+  echo "  The app is on $APP_MOUNT, which must be connected for the relay to run."
 fi

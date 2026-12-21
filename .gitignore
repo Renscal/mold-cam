@@ -11,7 +11,7 @@ server/scratch/
 *.log
 # Local files
 .DS_Store
-# Created by server/install.sh inside the server folder
+# Created by server/install.sh inside the server folder (no longer used; kept as a guard)
 server/runtime/
 server/config/
 server/data/

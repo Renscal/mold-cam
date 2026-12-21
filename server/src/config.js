@@ -15,8 +15,8 @@ function loadEnvFile(file) {
 }
 
 const path = require('path');
-const INSTALL_ROOT = process.env.MOLD_ROOT || path.join(__dirname, '..');
-loadEnvFile(process.env.MOLD_ENV_FILE || `${INSTALL_ROOT}/config/mold.env`);
+const STATE = process.env.MOLD_STATE || '/var/lib/mold';
+loadEnvFile(process.env.MOLD_ENV_FILE || path.join(STATE, 'config', 'mold.env'));
 
 module.exports = {
   port: parseInt(process.env.PORT || '3000', 10),
