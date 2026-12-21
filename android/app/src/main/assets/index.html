@@ -7,7 +7,7 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: #0e0e10; color: #eee; }
+  body { margin: 0; font: 14px/1.5 Consolas, ui-monospace, Menlo, 'DejaVu Sans Mono', monospace; background: #0e0e10; color: #eee; }
   header { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #18181b; border-bottom: 1px solid #26262c; }
   header h1 { font-size: 17px; margin: 0; }
   #conn { font-size: 13px; color: #9ca3af; }
@@ -40,7 +40,6 @@
 <body>
 <header>
   <h1>Timelapse Cam</h1>
-  <div id="clock" style="text-align:center;font-size:2.4em;font-weight:600;font-variant-numeric:tabular-nums">00:00</div>
   <div id="conn">connecting…</div>
 </header>
 
@@ -149,8 +148,6 @@ async function pollStatus() {
     const s = await api('GET', '/api/status');
     $('conn').textContent = `connected · ${s.ip}:${s.port} · camera ${s.camera}`;
     $('recDot').className = 'dot' + (s.recording ? ' rec' : '');
-    clockBase = s.recording ? s.elapsed : null;
-    clockAt = Date.now();
     $('recState').textContent = s.recording
       ? `Recording · ${s.frames} frames kept · ${fmtDur(s.elapsed)}`
       : 'Idle';
@@ -358,15 +355,6 @@ pollStatus();
 loadRecordings();
 setInterval(pollStatus, 1000);
 
-// Recording time counter in the header. Counts up every quarter second between status polls.
-let clockBase = null;
-let clockAt = 0;
-function tickClock() {
-  const total = clockBase === null ? 0 : Math.floor(clockBase + (Date.now() - clockAt) / 1000);
-  const pad = (n) => String(n).padStart(2, '0');
-  $('clock').textContent = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
-}
-setInterval(tickClock, 250);
 setInterval(loadRecordings, 5000);
 </script>
 </body>

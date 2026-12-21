@@ -385,7 +385,8 @@ class CaptureService : LifecycleService() {
             if (wantJpeg) {
                 lastJpegMs = nowMs
                 // Done after the encoders, since this swaps the chroma order in place.
-                Hub.latestJpeg = Frames.nv12ToJpeg(buf, w, h, 70)
+                val live = Frames.nv12ToJpeg(buf, w, h, 70)
+                Hub.latestJpeg = if (timelapse != null) Frames.stampTime(live, nowMs - segStartMs) else live
                 Hub.jpegSeq++
             }
         } catch (e: Exception) {

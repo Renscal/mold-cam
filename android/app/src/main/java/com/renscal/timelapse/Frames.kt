@@ -1,5 +1,12 @@
 package com.renscal.timelapse
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -89,6 +96,36 @@ object Frames {
         }
         val os = ByteArrayOutputStream(w * h / 4)
         YuvImage(nv12, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), quality, os)
+        return os.toByteArray()
+    }
+
+    /** Draws the recording time (MM:SS) at the top centre of a JPEG. Used for saved frames and the live view. */
+    fun stampTime(jpg: ByteArray, elapsedMs: Long): ByteArray {
+        val src = BitmapFactory.decodeByteArray(jpg, 0, jpg.size) ?: return jpg
+        val bmp = src.copy(Bitmap.Config.ARGB_8888, true)
+        src.recycle()
+        val total = elapsedMs / 1000
+        val text = "%02d:%02d".format(total / 60, total % 60)
+        val size = bmp.height * 0.07f
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = size
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val outline = Paint(fill).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.12f
+            color = Color.BLACK
+        }
+        val x = bmp.width / 2f
+        val y = bmp.height * 0.04f + size
+        val canvas = Canvas(bmp)
+        canvas.drawText(text, x, y, outline)
+        canvas.drawText(text, x, y, fill)
+        val os = ByteArrayOutputStream(bmp.byteCount / 8)
+        bmp.compress(Bitmap.CompressFormat.JPEG, 85, os)
+        bmp.recycle()
         return os.toByteArray()
     }
 }

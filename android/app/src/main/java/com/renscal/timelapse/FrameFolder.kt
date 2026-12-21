@@ -1,13 +1,6 @@
 package com.renscal.timelapse
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -38,40 +31,10 @@ class FrameFolder(
     fun add(nv12: ByteArray, nowMs: Long) {
         // nv12ToJpeg swaps the chroma in place, so give it a copy.
         val jpg = Frames.nv12ToJpeg(nv12.copyOf(), width, height, 85)
-        File(dir, "%06d.jpg".format(kept + 1)).writeBytes(stamp(jpg, System.currentTimeMillis() - startedAt))
+        File(dir, "%06d.jpg".format(kept + 1)).writeBytes(Frames.stampTime(jpg, System.currentTimeMillis() - startedAt))
         kept++
         lastKeptMs = nowMs
         writeIndex(finished = false) // keeps the frame count current for the list
-    }
-
-    // Draws the recording time (MM:SS) at the top centre of the frame, so it is part of the video.
-    private fun stamp(jpg: ByteArray, elapsedMs: Long): ByteArray {
-        val src = BitmapFactory.decodeByteArray(jpg, 0, jpg.size) ?: return jpg
-        val bmp = src.copy(Bitmap.Config.ARGB_8888, true)
-        src.recycle()
-        val total = elapsedMs / 1000
-        val text = "%02d:%02d".format(total / 60, total % 60)
-        val size = bmp.height * 0.07f
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = size
-            typeface = Typeface.DEFAULT_BOLD
-            textAlign = Paint.Align.CENTER
-        }
-        val outline = Paint(fill).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = size * 0.12f
-            color = Color.BLACK
-        }
-        val x = bmp.width / 2f
-        val y = bmp.height * 0.04f + size
-        val canvas = Canvas(bmp)
-        canvas.drawText(text, x, y, outline)
-        canvas.drawText(text, x, y, fill)
-        val os = ByteArrayOutputStream(bmp.byteCount / 8)
-        bmp.compress(Bitmap.CompressFormat.JPEG, 85, os)
-        bmp.recycle()
-        return os.toByteArray()
     }
 
     fun finish() = writeIndex(finished = true)
