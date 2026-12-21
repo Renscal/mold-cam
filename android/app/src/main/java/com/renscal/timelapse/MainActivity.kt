@@ -17,6 +17,8 @@ import android.widget.TextView
 class MainActivity : Activity() {
 
     private lateinit var info: TextView
+    private lateinit var zoomLabel: TextView
+    private lateinit var stackBtn: Button
     private lateinit var urlField: EditText
     private lateinit var tokenField: EditText
     private val ui = Handler(Looper.getMainLooper())
@@ -58,6 +60,20 @@ class MainActivity : Activity() {
             text = "View camera"
             setOnClickListener { startActivity(Intent(this@MainActivity, CameraViewActivity::class.java)) }
         }
+        zoomLabel = TextView(this).apply { textSize = 15f; setPadding(24, 0, 24, 0) }
+        val zoomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(this@MainActivity).apply { text = "Zoom -"; setOnClickListener { CaptureService.instance?.setZoom(Hub.zoom / 1.25f) } })
+            addView(zoomLabel)
+            addView(Button(this@MainActivity).apply { text = "Zoom +"; setOnClickListener { CaptureService.instance?.setZoom(Hub.zoom * 1.25f) } })
+        }
+        stackBtn = Button(this).apply {
+            text = if (Hub.focusStack) "All-in-focus: on" else "All-in-focus: off"
+            setOnClickListener {
+                CaptureService.instance?.setFocusStack(!Hub.focusStack)
+                text = if (Hub.focusStack) "All-in-focus: on" else "All-in-focus: off"
+            }
+        }
         val stop = Button(this).apply {
             text = "Stop"
             setOnClickListener { stopService(Intent(this@MainActivity, CaptureService::class.java)) }
@@ -72,6 +88,8 @@ class MainActivity : Activity() {
                 addView(save)
                 addView(start)
                 addView(view)
+                addView(zoomRow)
+                addView(stackBtn)
                 addView(stop)
             }
         )
@@ -92,11 +110,13 @@ class MainActivity : Activity() {
     private fun render() {
         val ip = CaptureService.localIp()
         val token = Prefs.token(this)
+        zoomLabel.text = "Zoom %.1fx".format(Hub.zoom)
+        stackBtn.text = if (Hub.focusStack) "All-in-focus: on" else "All-in-focus: off"
         info.text = buildString {
             appendLine("Web UI (same Wi-Fi):")
             appendLine("http://$ip:${CaptureService.PORT}/?token=$token")
             appendLine()
-            appendLine("Camera: ${Hub.camera}")
+            appendLine("Camera: ${Hub.camera}  (zoom ${"%.1f".format(Hub.zoom)}x)")
             appendLine("Recording: ${if (Hub.recording) "yes, ${Hub.recFrames} frames" else "no"}")
             appendLine("Twitch: ${Hub.twitch}")
             appendLine("Server link: ${Hub.tunnel}")

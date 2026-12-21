@@ -274,12 +274,14 @@ async function handle(req, res) {
   }
 
   if (!sessionOk(req)) {
-    if (PHONE_PAGES.includes(url.pathname)) {
+    if (PHONE_PAGES.includes(url.pathname) || url.pathname === '/latest') {
       res.writeHead(302, { Location: '/login', ...SECURITY_HEADERS });
       return res.end();
     }
     return send(res, 401, 'application/json; charset=utf-8', JSON.stringify({ error: 'login required' }));
   }
+
+  if (url.pathname === '/latest' && req.method === 'GET') return sendFile(res, 'latest.html', 'text/html; charset=utf-8');
 
   if (PHONE_PAGES.includes(url.pathname) || PROXY_PREFIXES.some((p) => url.pathname.startsWith(p))) {
     return proxyToPhone(req, res, url);

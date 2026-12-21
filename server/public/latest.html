@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latest frame</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  a { color: #8ab4ff; }
+  .frame { margin-top: 12px; background: #000; border-radius: 8px; display: flex; justify-content: center; min-height: 240px; }
+  img { max-width: 100%; max-height: 80vh; display: block; }
+  #status { font-size: 14px; color: #aaa; margin-top: 10px; }
+  #status.err { color: #f88; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Latest frame</h1>
+  <a href="/">Full site</a>
+</header>
+<div class="frame"><img id="latest" alt="latest camera frame"></div>
+<div id="status">Starting...</div>
+<script>
+  // Asks for a fresh frame about once a second. Each request is a single still image, so it
+  // works through the relay even when the live stream doesn't.
+  const img = document.getElementById('latest');
+  const status = document.getElementById('status');
+  const every = 1000;
+  let busy = false;
+
+  function next(delay) { setTimeout(refresh, delay); }
+
+  function refresh() {
+    if (busy) return next(every);
+    busy = true;
+    const probe = new Image();
+    probe.onload = () => {
+      img.src = probe.src;
+      status.className = '';
+      status.textContent = 'Updated ' + new Date().toLocaleTimeString();
+      busy = false;
+      next(every);
+    };
+    probe.onerror = () => {
+      status.className = 'err';
+      status.textContent = 'No frame yet (phone offline or camera not ready). Retrying...';
+      busy = false;
+      next(3000);
+    };
+    probe.src = '/snapshot.jpg?t=' + Date.now();
+  }
+
+  refresh();
+</script>
+</body>
+</html>

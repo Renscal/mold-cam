@@ -76,6 +76,23 @@ class Api(private val ctx: Context, private val token: String) : HttpServer.Hand
             req.method == "GET" && req.path.startsWith("/files/") ->
                 file(req.path.removePrefix("/files/"), req, res)
 
+            req.method == "POST" && req.path == "/api/zoom" -> {
+                val r = body(req).optDouble("ratio", Double.NaN)
+                val svc = CaptureService.instance
+                if (r.isNaN() || svc == null) unavailable(res)
+                else {
+                    svc.setZoom(r.toFloat())
+                    ok(res, JSONObject().put("zoom", Hub.zoom.toDouble()).put("zoomMin", Hub.zoomMin.toDouble()).put("zoomMax", Hub.zoomMax.toDouble()))
+                }
+            }
+            req.method == "POST" && req.path == "/api/focusstack" -> {
+                val svc = CaptureService.instance
+                if (svc == null) unavailable(res)
+                else {
+                    svc.setFocusStack(body(req).optBoolean("on", false))
+                    ok(res, JSONObject().put("focusStack", Hub.focusStack).put("focusAvailable", Hub.focusMax > 0f))
+                }
+            }
             req.method == "GET" && req.path == "/stream.mjpeg" -> mjpeg(res)
 
             req.method == "GET" && req.path == "/snapshot.jpg" -> {
@@ -106,6 +123,11 @@ class Api(private val ctx: Context, private val token: String) : HttpServer.Hand
         Hub.viewerSeenMs = now // the web UI polls this, so keep the live JPEG stream running
         return JSONObject()
             .put("camera", Hub.camera)
+            .put("zoom", Hub.zoom.toDouble())
+            .put("zoomMin", Hub.zoomMin.toDouble())
+            .put("zoomMax", Hub.zoomMax.toDouble())
+            .put("focusStack", Hub.focusStack)
+            .put("focusAvailable", Hub.focusMax > 0f)
             .put("recording", Hub.recording)
             .put("frames", Hub.recFrames)
             .put("interval", Hub.recInterval)

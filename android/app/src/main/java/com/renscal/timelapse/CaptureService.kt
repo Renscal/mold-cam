@@ -18,6 +18,12 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import java.io.File
@@ -34,6 +40,10 @@ import java.util.concurrent.Executors
  * Owns the camera, the timelapse recorder, the Twitch stream and the web server.
  * All encoder state is touched only on [frameExec], the CameraX analysis thread.
  */
+// Lens distances for all-in-focus, in dioptres (0 = infinity). Each is clamped to the lens's closest focus.
+private val STACK_DIOPTERS = floatArrayOf(0f, 0.5f, 1f, 1.5f, 2.5f, 4f)
+private const val SETTLE_MS = 500L // wait for the lens to move before using a frame
+
 class CaptureService : LifecycleService() {
 
     companion object {
@@ -222,13 +232,91 @@ class CaptureService : LifecycleService() {
                     .build()
                 analysis.setAnalyzer(frameExec) { onFrame(it) }
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+                val cam = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+                Hub.camControl = cam.cameraControl
+                val zs = cam.cameraInfo.zoomState.value
+                Hub.zoomMin = zs?.minZoomRatio ?: 1f
+                Hub.zoomMax = zs?.maxZoomRatio ?: 1f
+                setZoom(Prefs.zoom(this))
+                Hub.camControl2 = Camera2CameraControl.from(cam.cameraControl)
+                Hub.focusMax = Camera2CameraInfo.from(cam.cameraInfo)
+                    .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                setFocusStack(Prefs.focusStack(this))
                 Hub.camera = "on"
             } catch (e: Exception) {
                 Hub.camera = "error"
                 Hub.error = "camera: ${e.message}"
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    // Digital/optical zoom, kept within what the camera supports. Saved, so it survives restarts.
+    fun setZoom(ratio: Float) {
+        val z = ratio.coerceIn(Hub.zoomMin, Hub.zoomMax)
+        Hub.camControl?.setZoomRatio(z)
+        Hub.zoom = z
+        Prefs.saveZoom(this, z)
+    }
+
+    // All-in-focus on or off. Off returns to normal continuous autofocus.
+    fun setFocusStack(on: Boolean) {
+        Hub.focusStack = on
+        Prefs.saveFocusStack(this, on)
+        if (!on && stackFrames == null) restoreAutofocus()
+    }
+
+    private var stackFrames: MutableList<ByteArray>? = null
+    private var stackStep = 0
+    private var stackStartMs = 0L
+    private var stackKeepMs = 0L
+
+    private fun startStack(nowMs: Long) {
+        stackFrames = ArrayList()
+        stackStep = 0
+        stackKeepMs = nowMs
+        stackStartMs = nowMs
+        setFocusDiopters(STACK_DIOPTERS[0])
+    }
+
+    // frameExec: called once the lens has settled at the current step.
+    private fun stackStep(buf: ByteArray, w: Int, h: Int, nowMs: Long, tl: TimelapseSession?) {
+        val frames = stackFrames ?: return
+        frames.add(buf.copyOf())
+        stackStep++
+        if (stackStep < STACK_DIOPTERS.size) {
+            setFocusDiopters(STACK_DIOPTERS[stackStep])
+            stackStartMs = nowMs
+            return
+        }
+        stackFrames = null
+        restoreAutofocus()
+        try {
+            if (tl != null) {
+                tl.add(FocusStack.fuse(frames, w, h), stackKeepMs)
+                Hub.recFrames = tl.kept
+            }
+        } catch (e: Exception) {
+            Hub.error = "focus stack: ${e.message}"
+        }
+    }
+
+    private fun setFocusDiopters(d: Float) {
+        val c = Hub.camControl2 ?: return
+        if (Hub.focusMax <= 0f) return // fixed-focus lens
+        c.setCaptureRequestOptions(
+            CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+                .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, d.coerceAtMost(Hub.focusMax))
+                .build()
+        )
+    }
+
+    private fun restoreAutofocus() {
+        Hub.camControl2?.setCaptureRequestOptions(
+            CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                .build()
+        )
     }
 
     // ---------- frame pipeline (frameExec thread) ----------
@@ -255,10 +343,13 @@ class CaptureService : LifecycleService() {
 
             val tl = timelapse
             val lv = live
-            val wantTl = tl != null && tl.shouldKeep(nowMs)
+            if (stackFrames == null && tl != null && Hub.focusStack && Hub.focusMax > 0f && tl.shouldKeep(nowMs)) startStack(nowMs)
+            val stacking = stackFrames != null
+            val wantTl = !stacking && tl != null && tl.shouldKeep(nowMs)
+            val wantStack = stacking && nowMs - stackStartMs >= SETTLE_MS
             val wantLive = lv != null && nowNs - lastLiveNs >= 33_000_000L
             val wantJpeg = nowMs - Hub.viewerSeenMs < 5_000 && nowMs - lastJpegMs >= 100
-            if (!wantTl && !wantLive && !wantJpeg) return
+            if (!wantTl && !wantStack && !wantLive && !wantJpeg) return
 
             val size = w * h * 3 / 2
             var buf = nv12
@@ -267,6 +358,8 @@ class CaptureService : LifecycleService() {
                 nv12 = buf
             }
             Frames.toNv12(image, buf)
+
+            if (wantStack) stackStep(buf, w, h, nowMs, tl)
 
             if (wantTl) {
                 try {

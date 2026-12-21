@@ -48,7 +48,9 @@
     <div class="card">
       <h2>Live view</h2>
       <div class="frame"><img id="live" alt="live camera"></div>
-      <p><button id="rot" type="button">Rotate 90&deg;</button></p>
+      <p><button id="rot" type="button">Rotate 90&deg;</button>
+        <button id="zout" type="button">Zoom &minus;</button> <span id="zlbl">Zoom 1.0x</span> <button id="zin" type="button">Zoom +</button></p>
+      <p><label><input id="stack" type="checkbox"> All-in-focus (one stacked frame per recording step)</label> <span id="stackNote"></span></p>
     </div>
     <div class="card">
       <h2>Recordings</h2>
@@ -94,6 +96,23 @@ const token = new URLSearchParams(location.search).get('token') || '';
 const $ = (id) => document.getElementById(id);
 const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
 
+let zoomNow = 1;
+async function setZoomTo(r) {
+  try {
+    const z = await api('POST', '/api/zoom', { ratio: r });
+    zoomNow = z.zoom;
+    $('zlbl').textContent = `Zoom ${z.zoom.toFixed(1)}x`;
+  } catch (e) {
+    $('conn').textContent = 'zoom failed: ' + e.message;
+  }
+}
+async function setStackTo(on) {
+  try {
+    await api('POST', '/api/focusstack', { on });
+  } catch (e) {
+    $('conn').textContent = 'all-in-focus failed: ' + e.message;
+  }
+}
 async function api(method, path, body) {
   const r = await fetch(withToken(path), {
     method,
@@ -140,7 +159,17 @@ async function pollStatus() {
     $('twStart').disabled = live || busy;
     $('twStop').disabled = !(live || busy);
     if (!$('live').src) $('live').src = withToken('/stream.mjpeg');
+    if (typeof s.zoom === 'number') {
+      zoomNow = s.zoom;
+      $('zlbl').textContent = `Zoom ${s.zoom.toFixed(1)}x`;
+    }
+    if (typeof s.focusStack === 'boolean') $('stack').checked = s.focusStack;
+    $('stack').disabled = !s.focusAvailable;
+    $('stackNote').textContent = s.focusAvailable ? '' : 'fixed focus on this camera';
     if (!$('rot').dataset.bound) {
+      $('stack').onchange = () => setStackTo($('stack').checked);
+      $('zin').onclick = () => setZoomTo(zoomNow * 1.25);
+      $('zout').onclick = () => setZoomTo(zoomNow / 1.25);
       $('rot').dataset.bound = '1';
       $('live').classList.toggle('rot', localStorage.getItem('mold-rot') === '1');
       $('rot').onclick = () => {

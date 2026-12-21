@@ -6,6 +6,13 @@ import java.security.SecureRandom
 /** State shared between the capture service and the HTTP API. */
 object Hub {
     @Volatile var camera = "starting"
+    @Volatile var zoom = 1f
+    @Volatile var zoomMin = 1f
+    @Volatile var zoomMax = 1f
+    @Volatile var camControl: androidx.camera.core.CameraControl? = null
+    @Volatile var focusStack = false  // all-in-focus: merge several focus distances into one frame
+    @Volatile var focusMax = 0f       // closest focus in dioptres; 0 = fixed focus lens
+    @Volatile var camControl2: androidx.camera.camera2.interop.Camera2CameraControl? = null
     @Volatile var recording = false
     @Volatile var recFrames = 0
     @Volatile var recInterval = 2.0
@@ -23,6 +30,20 @@ object Hub {
 /** Small persistent settings, private to the app. */
 object Prefs {
     private const val FILE = "timelapse"
+
+    fun zoom(ctx: Context): Float =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getFloat("zoom", 1f)
+
+    fun focusStack(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("focusStack", false)
+
+    fun saveFocusStack(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("focusStack", on).apply()
+    }
+
+    fun saveZoom(ctx: Context, z: Float) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putFloat("zoom", z).apply()
+    }
 
     fun token(ctx: Context): String {
         val p = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
