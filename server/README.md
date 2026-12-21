@@ -21,9 +21,9 @@ sudo ./install.sh                                  # asks for the site password 
 sudo ./install.sh --email you@example.com          # only if certbot has no account yet
 ```
 
-Point the DNS record for `mold.rscal.dev` at the server and open ports 80 and 40195 first.
+Point the DNS record for `mold.rscal.dev` at the server and open ports 80 and 40196 first.
 
-The site uses port 40195 by default, because port 443 can belong to another site on the same server.
+The site uses port 40196 by default, because port 443 can belong to another site on the same server.
 To use another port, set `MOLD_HTTPS_PORT`: `sudo MOLD_HTTPS_PORT=9443 ./install.sh`. Port 80 is still
 used for the certificate challenge and the redirect, so it must reach this server.
 
@@ -52,7 +52,7 @@ The app folder must be readable by the `mold` user. The service waits for that d
 Check it:
 
 ```sh
-curl -s https://mold.rscal.dev:40195/healthz   # ok
+curl -s https://mold.rscal.dev:40196/healthz   # ok
 /var/lib/mold/bin/pm2 status                  # mold: online
 sudo certbot renew --dry-run                  # certificate renewal test
 ```

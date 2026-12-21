@@ -65,7 +65,7 @@ object Prefs {
             .putString("tunnel_url", clean(url)).putString("tunnel_token", clean(token)).apply()
     }
 
-    const val DEFAULT_TUNNEL_URL = "wss://mold.rscal.dev:40195/ws/phone"
+    const val DEFAULT_TUNNEL_URL = "wss://mold.rscal.dev:40196/ws/phone"
 
     fun setTwitchKey(ctx: Context, key: String) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("twitch_key", key).apply()
