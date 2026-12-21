@@ -86,5 +86,5 @@ Re-running the installer updates the app and keeps the password, token, and cert
 npm install
 mkdir -p config
 printf 'PORT=3000\nDEVICE_TOKEN=dev\nSITE_PASSWORD_HASH=%s\n' "$(printf '%s' test-password-123456 | node scripts/set-password.js)" > config/mold.env
-npm start
+MOLD_ENV_FILE=config/mold.env npm start
 ```
