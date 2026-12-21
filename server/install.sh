@@ -60,11 +60,18 @@ apt-get install -y ca-certificates curl openssl xz-utils nginx certbot
 echo "==> Node.js (in $STATE/runtime/node)"
 NODE_DIR="$STATE/runtime/node"
 mkdir -p "$STATE/runtime" "$STATE/data/pm2" "$STATE/config" "$STATE/bin"
-if [ ! -x "$NODE_DIR/bin/node" ]; then
+case "$(uname -m)" in
+  x86_64)          NODE_ARCH=linux-x64 ;;
+  aarch64|arm64)   NODE_ARCH=linux-arm64 ;;
+  armv7l)          NODE_ARCH=linux-armv7l ;;
+  *) echo "No Node.js build for $(uname -m)"; exit 1 ;;
+esac
+if ! "$NODE_DIR/bin/node" -v >/dev/null 2>&1; then
   tmp="$(mktemp -d "$STATE/runtime/tmp.XXXXXX")"
   base="https://nodejs.org/dist/latest-v22.x"
   curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
-  file="$(awk '/linux-x64\.tar\.xz$/ {print $2; exit}' "$tmp/SHASUMS256.txt")"
+  file="$(awk -v a="$NODE_ARCH" '$2 ~ ("^node-v[0-9.]+-" a "\\.tar\\.xz$") {print $2; exit}' "$tmp/SHASUMS256.txt")"
+  [ -n "$file" ] || { echo "No Node.js $NODE_ARCH download found"; exit 1; }
   curl -fsSL -o "$tmp/$file" "$base/$file"
   (cd "$tmp" && grep " $file\$" SHASUMS256.txt | sha256sum -c -)
   rm -rf "$NODE_DIR" && mkdir -p "$NODE_DIR"
