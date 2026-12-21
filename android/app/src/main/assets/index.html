@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timelapse Cam</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: #0e0e10; color: #eee; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: #18181b; border-bottom: 1px solid #26262c; }
+  header h1 { font-size: 17px; margin: 0; }
+  #conn { font-size: 13px; color: #9ca3af; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 16px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: #18181b; border: 1px solid #26262c; border-radius: 12px; padding: 14px; }
+  .card + .card { margin-top: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #9ca3af; margin: 0 0 10px; }
+  #live { width: 100%; display: block; border-radius: 8px; background: #000; min-height: 200px; }
+  label { display: block; font-size: 13px; color: #9ca3af; margin: 12px 0 4px; }
+  input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #33333b; background: #0e0e10; color: #eee; font: inherit; }
+  button { font: inherit; padding: 9px 14px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; margin: 12px 8px 0 0; }
+  button.stop { background: #dc2626; }
+  button:disabled { opacity: .35; cursor: default; }
+  .muted { color: #9ca3af; font-size: 13px; }
+  .big { font-size: 20px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #26262c; vertical-align: middle; }
+  td.actions button { margin: 0 6px 0 0; padding: 5px 9px; font-size: 13px; }
+  video { width: 100%; border-radius: 8px; margin-top: 12px; background: #000; }
+  a.btn { color: #93c5fd; font-size: 13px; margin-right: 8px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #555; margin-right: 8px; }
+  .dot.on { background: #22c55e; }
+  .dot.rec { background: #ef4444; }
+  .err { color: #fca5a5; font-size: 13px; margin-top: 8px; min-height: 1em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Timelapse Cam</h1>
+  <div id="conn">connecting…</div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>Live view</h2>
+      <img id="live" alt="live camera">
+    </div>
+    <div class="card">
+      <h2>Recordings</h2>
+      <table>
+        <thead><tr><th>Recorded</th><th>Length</th><th>Frames</th><th>Size</th><th></th></tr></thead>
+        <tbody id="recs"><tr><td colspan="5" class="muted">none yet</td></tr></tbody>
+      </table>
+      <video id="player" controls preload="metadata" style="display:none"></video>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Timelapse</h2>
+      <div class="big"><span class="dot" id="recDot"></span><span id="recState">Idle</span></div>
+      <div class="muted" id="recInfo"></div>
+      <label for="interval">Keep one frame every (seconds)</label>
+      <input id="interval" type="number" min="0.5" step="0.5" value="60">
+      <label for="fps">Playback frame rate</label>
+      <input id="fps" type="number" min="1" max="60" value="30">
+      <div class="muted" id="speed"></div>
+      <button id="recStart">Start recording</button>
+      <button id="recStop" class="stop" disabled>Stop</button>
+      <div class="err" id="recErr"></div>
+    </div>
+
+    <div class="card">
+      <h2>Twitch</h2>
+      <div><span class="dot" id="twDot"></span><span id="twState">off</span></div>
+      <label for="ingest">Ingest URL</label>
+      <input id="ingest" value="rtmp://live.twitch.tv/app">
+      <label for="key">Stream key</label>
+      <input id="key" type="password" placeholder="live_…  (saved on the phone)" autocomplete="off">
+      <button id="twStart">Go live</button>
+      <button id="twStop" class="stop" disabled>Stop stream</button>
+      <div class="err" id="twErr"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const token = new URLSearchParams(location.search).get('token') || '';
+const $ = (id) => document.getElementById(id);
+const withToken = (path) => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
+
+async function api(method, path, body) {
+  const r = await fetch(withToken(path), {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(text || r.status);
+  return text ? JSON.parse(text) : {};
+}
+
+function fmtDur(sec) {
+  sec = Math.round(sec);
+  return `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
+}
+function fmtSize(b) {
+  return b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+}
+function updateSpeed() {
+  const i = parseFloat($('interval').value) || 0;
+  const f = parseInt($('fps').value, 10) || 0;
+  $('speed').textContent = i && f
+    ? `≈ ${(i * f).toFixed(0)}× speed-up: one frame every ${i}s, played at ${f} fps`
+    : '';
+}
+
+async function pollStatus() {
+  try {
+    const s = await api('GET', '/api/status');
+    $('conn').textContent = `connected · ${s.ip}:${s.port} · camera ${s.camera}`;
+    $('recDot').className = 'dot' + (s.recording ? ' rec' : '');
+    $('recState').textContent = s.recording
+      ? `Recording · ${s.frames} frames kept · ${fmtDur(s.elapsed)}`
+      : 'Idle';
+    $('recInfo').textContent = s.recording ? s.file : '';
+    $('recStart').disabled = s.recording;
+    $('recStop').disabled = !s.recording;
+    $('recErr').textContent = s.error && !s.recording ? s.error : '';
+
+    const live = s.twitch === 'live';
+    const busy = s.twitch === 'connecting' || s.twitch === 'waiting for frames';
+    $('twDot').className = 'dot' + (live ? ' on' : '');
+    $('twState').textContent = s.twitch;
+    $('twStart').disabled = live || busy;
+    $('twStop').disabled = !(live || busy);
+    if (!$('live').src) $('live').src = withToken('/stream.mjpeg');
+  } catch (e) {
+    $('conn').textContent = 'offline: ' + e.message;
+  }
+}
+
+function cell(text) {
+  const td = document.createElement('td');
+  td.textContent = text;
+  return td;
+}
+
+async function loadRecordings() {
+  try {
+    const { items } = await api('GET', '/api/recordings');
+    const tb = $('recs');
+    tb.textContent = '';
+    if (!items.length) {
+      tb.innerHTML = '<tr><td colspan="5" class="muted">none yet</td></tr>';
+      return;
+    }
+    for (const r of items) {
+      const tr = document.createElement('tr');
+      const when = new Date(r.created).toLocaleString();
+      tr.append(cell(r.recording ? when + ' (recording)' : when));
+      tr.append(cell(r.duration ? `${fmtDur(r.duration)} (${Math.round(r.speedup)}×)` : '—'));
+      tr.append(cell(r.frames));
+      tr.append(cell(fmtSize(r.size)));
+
+      const act = document.createElement('td');
+      act.className = 'actions';
+      const play = document.createElement('button');
+      play.textContent = 'Play';
+      play.onclick = () => playRecording(r.name);
+      const dl = document.createElement('a');
+      dl.className = 'btn';
+      dl.textContent = 'Download';
+      dl.href = withToken('/files/' + encodeURIComponent(r.name));
+      dl.download = r.name;
+      const del = document.createElement('button');
+      del.textContent = 'Delete';
+      del.className = 'stop';
+      del.disabled = r.recording;
+      del.onclick = () => deleteRecording(r.name);
+      act.append(play, dl, del);
+      tr.append(act);
+      tb.append(tr);
+    }
+  } catch (e) {
+    $('recErr').textContent = 'list: ' + e.message;
+  }
+}
+
+function playRecording(name) {
+  const v = $('player');
+  v.src = withToken('/files/' + encodeURIComponent(name));
+  v.style.display = 'block';
+  v.play().catch(() => {});
+}
+
+async function deleteRecording(name) {
+  if (!confirm(`Delete ${name}?`)) return;
+  try {
+    await api('DELETE', '/api/recordings/' + encodeURIComponent(name));
+    loadRecordings();
+  } catch (e) {
+    $('recErr').textContent = 'delete: ' + e.message;
+  }
+}
+
+$('interval').addEventListener('input', updateSpeed);
+$('fps').addEventListener('input', updateSpeed);
+updateSpeed();
+
+$('recStart').onclick = async () => {
+  $('recErr').textContent = '';
+  try {
+    await api('POST', '/api/record/start', {
+      interval: parseFloat($('interval').value),
+      fps: parseInt($('fps').value, 10),
+    });
+  } catch (e) { $('recErr').textContent = e.message; }
+  pollStatus();
+};
+$('recStop').onclick = async () => {
+  try { await api('POST', '/api/record/stop'); } catch (e) { $('recErr').textContent = e.message; }
+  setTimeout(() => { pollStatus(); loadRecordings(); }, 800);
+};
+$('twStart').onclick = async () => {
+  $('twErr').textContent = '';
+  try {
+    await api('POST', '/api/twitch/start', { url: $('ingest').value, key: $('key').value.trim() });
+    $('key').value = '';
+  } catch (e) { $('twErr').textContent = e.message; }
+  pollStatus();
+};
+$('twStop').onclick = async () => {
+  try { await api('POST', '/api/twitch/stop'); } catch (e) { $('twErr').textContent = e.message; }
+  pollStatus();
+};
+
+pollStatus();
+loadRecordings();
+setInterval(pollStatus, 1000);
+setInterval(loadRecordings, 5000);
+</script>
+</body>
+</html>

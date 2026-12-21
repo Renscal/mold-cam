@@ -1,0 +1,13 @@
+# Android
+android/local.properties
+android/build/
+android/app/build/
+android/.gradle/
+android/.idea/
+*.iml
+# Server
+server/node_modules/
+server/scratch/
+*.log
+# Local files
+.DS_Store
